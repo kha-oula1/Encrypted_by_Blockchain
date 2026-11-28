@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cold Chain Ledger</title>
+<style>
+:root{--bg:#f3f6f8;--card:#fff;--ink:#12232e;--mute:#5d7280;--line:#d5dee4;--accent:#0b6e8a;--ok:#1b7a43;--warn:#b45309;--bad:#b42318}
+@media (prefers-color-scheme:dark){:root{--bg:#0d1a22;--card:#14252f;--ink:#e6eef2;--mute:#8fa5b2;--line:#27404d;--accent:#4cc3e0;--ok:#4ade80;--warn:#fbbf24;--bad:#f87171}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Segoe UI",system-ui,sans-serif}
+main{max-width:1000px;margin:0 auto;padding:32px 20px}
+h1{font-size:2rem;margin:0 0 4px;letter-spacing:-.02em}p.sub{color:var(--mute);margin:0 0 24px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:20px}
+button{font:inherit;padding:9px 16px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--accent)}button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.gap{flex:1}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 16px;overflow-x:auto}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--mute);font-weight:600;font-size:.85rem}tr:last-child td{border:0}
+.hash{font-family:Consolas,monospace;font-size:.8rem;color:var(--mute)}
+.pill{padding:2px 10px;border-radius:99px;font-size:.8rem;font-weight:600;border:1px solid currentColor}
+.valid{color:var(--ok)}.tampered{color:var(--warn)}.broken{color:var(--bad)}
+.note{color:var(--mute);font-size:.9rem;margin:14px 0 0}
+.small{font-size:.8rem;padding:3px 10px}
+</style></head><body><main>
+<h1>Cold Chain Ledger</h1>
+<p class="sub">IoT temperature readings stored in SQL, then encrypted (Fernet/AES) and sealed in a SHA-256 blockchain with Proof of Work (difficulty {{ difficulty }}).</p>
+<div class="bar">
+  <button id="b-sql">1. Show SQL data</button>
+  <button id="b-chain">2. Show blockchain (encrypted)</button>
+  <button id="b-verify">3. Verify integrity</button>
+  <span class="gap"></span>
+  <button id="b-new">Add sensor reading</button>
+  <button id="b-reset">Reset</button>
+</div>
+<div class="panel" id="view"><p class="note">Click a button to start.</p></div>
+<p class="note" id="hint"></p>
+</main>
+<script>
+const $=id=>document.getElementById(id);let mode="sql";
+const api=(u,m="GET")=>fetch(u,{method:m}).then(r=>r.json());
+const short=s=>s.slice(0,10)+"…"+s.slice(-6);
+function active(b){document.querySelectorAll(".bar button").forEach(x=>x.classList.remove("on"));if(b)$(b).classList.add("on")}
+async function sql(){mode="sql";active("b-sql");const d=await api("/api/sql");
+ $("view").innerHTML="<table><tr><th>id</th><th>sensor</th><th>temperature</th><th>measured at</th><th></th></tr>"+
+ d.map(r=>`<tr><td>${r.id}</td><td>${r.sensor}</td><td>${r.temperature} °C</td><td>${r.measured_at}</td><td><button class="small" onclick="hack(${r.id})">Hack this row</button></td></tr>`).join("")+"</table>";
+ $("hint").textContent="Plain SQL is easy to edit. Try “Hack this row”, then run step 3."}
+async function chain(){mode="chain";active("b-chain");const d=await api("/api/blockchain");
+ $("view").innerHTML="<table><tr><th>block</th><th>encrypted data</th><th>previous hash</th><th>nonce</th><th>hash</th><th></th></tr>"+
+ d.map(b=>`<tr><td>${b.idx}</td><td class="hash">${short(b.encrypted)}</td><td class="hash">${short(b.prev_hash)}</td><td>${b.nonce}</td><td class="hash">${short(b.hash)}</td><td><button class="small" onclick="hackB(${b.idx})">Hack block</button></td></tr>`).join("")+"</table>";
+ $("hint").textContent="Data is unreadable without the secret key, and each hash depends on the previous block."}
+async function verify(){mode="verify";active("b-verify");const d=await api("/api/verify");
+ $("view").innerHTML="<table><tr><th>block</th><th>status</th><th>detail</th></tr>"+
+ d.map(v=>`<tr><td>${v.idx}</td><td><span class="pill ${v.status}">${v.status}</span></td><td>${v.detail}</td></tr>`).join("")+"</table>";
+ $("hint").textContent="“tampered” means SQL no longer matches the blockchain. “broken” means the chain itself was altered."}
+const show=()=>({sql,chain,verify})[mode]();
+async function hack(id){await api("/api/hack/sql/"+id,"POST");sql()}
+async function hackB(i){await api("/api/hack/block/"+i,"POST");chain()}
+$("b-sql").onclick=sql;$("b-chain").onclick=chain;$("b-verify").onclick=verify;
+$("b-new").onclick=async()=>{await api("/api/reading","POST");show()};
+$("b-reset").onclick=async()=>{await api("/api/reset","POST");show()};
+</script></body></html>

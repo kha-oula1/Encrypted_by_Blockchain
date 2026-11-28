@@ -1,0 +1,17 @@
+# Encryption key - never push this
+secret.key
+
+# Local database (it is rebuilt by import_excel.py)
+iot.db
+
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/
+.env
+
+# Editor / OS
+.vscode/
+.idea/
+Thumbs.db
